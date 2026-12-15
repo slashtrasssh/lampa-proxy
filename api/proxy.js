@@ -40,10 +40,12 @@ module.exports = async (req, res) => {
   }
 
   let referer = u.origin + '/';
+  let origin = u.origin;
 
   for (const [pattern, value] of REFERER) {
     if (pattern.test(u.hostname)) {
       referer = value;
+      origin = new URL(value).origin;
       break;
     }
   }
@@ -53,6 +55,7 @@ module.exports = async (req, res) => {
       headers: {
         'User-Agent': UA,
         'Referer': referer,
+        'Origin': origin,
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'uk-UA,uk;q=0.9,en-US;q=0.8,en;q=0.7'
       },
