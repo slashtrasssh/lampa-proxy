@@ -1,41 +1,94 @@
 const ALLOW = [
-  /(^|\.)uaserials\.com$/, /(^|\.)uafix\.net$/,
-  /(^|\.)tortuga\.(tw|wtf)$/, /(^|\.)zetvideo\.net$/, /(^|\.)ashdi\.vip$/
+  /(^|\.)uaserials\.com$/i,
+  /(^|\.)uafix\.net$/i,
+  /(^|\.)tortuga\.(tw|wtf)$/i,
+  /(^|\.)zetvideo\.net$/i,
+  /(^|\.)ashdi\.vip$/i
 ];
+
 const REFERER = [
-  [/tortuga\.(tw|wtf)$/, 'https://uaserials.com/'],
-  [/zetvideo\.net$/, 'https://uafix.net/'],
+  [/tortuga\.(tw|wtf)$/i, 'https://uaserials.com/'],
+  [/zetvideo\.net$/i, 'https://uafix.net/'],
   [/ashdi\.vip$/, 'https://ashdi.vip/']
 ];
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', '*');
-  if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
-  let u;
-  try { u = new URL(req.query.url); }
-  catch (e) { res.statusCode = 400; return res.end('bad url'); }
-  if (!/^https?:$/.test(u.protocol) || !ALLOW.some(r => r.test(u.hostname))) {
-    res.statusCode = 403; return res.end('host not allowed: ' + u.hostname);
+
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    return res.end();
   }
-  let ref = u.origin + '/';
-  for (const [re, r] of REFERER) if (re.test(u.hostname)) ref = r;
+
+  let u;
+
   try {
-    const r = await fetch(u.toString(), {
+    const raw = req.query && req.query.url;
+    u = new URL(Array.isArray(raw) ? raw[0] : raw);
+  } catch (e) {
+    res.statusCode = 400;
+    return res.end('bad url');
+  }
+
+  if (!/^https?:$/.test(u.protocol) || !ALLOW.some((r) => r.test(u.hostname))) {
+    res.statusCode = 403;
+    return res.end('host not allowed: ' + u.hostname);
+  }
+
+  let referer = u.origin + '/';
+
+  for (const [pattern, value] of REFERER) {
+    if (pattern.test(u.hostname)) {
+      referer = value;
+      break;
+    }
+  }
+
+  try {
+    const upstream = await fetch(u.toString(), {
       headers: {
-        'User-Agent': UA, 'Referer': ref,
+        'User-Agent': UA,
+        'Referer': referer,
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'uk-UA,uk;q=0.9,en-US;q=0.8,en;q=0.7'
       },
       redirect: 'follow'
     });
-    const buf = Buffer.from(await r.arrayBuffer());
-    res.statusCode = r.status;
-    res.setHeader('Content-Type', r.headers.get('content-type') || 'text/html; charset=utf-8');
-    res.end(buf);
+
+    const body = Buffer.from(await upstream.arrayBuffer());
+    const contentType = upstream.headers.get('content-type') || 'text/html; charset=utf-8';
+
+    // Діагностичний режим: показує відповідь сайту та справжній HTTP-статус.
+    if (String(req.query && req.query.debug || '') === '1') {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+      return res.end(JSON.stringify({
+        proxy: 'ok',
+        requestedUrl: u.toString(),
+        finalUrl: upstream.url || u.toString(),
+        upstreamStatus: upstream.status,
+        upstreamOk: upstream.ok,
+        upstreamContentType: contentType,
+        upstreamServer: upstream.headers.get('server') || '',
+        bodyLength: body.length,
+        bodyStart: body.toString('utf8', 0, Math.min(body.length, 1800))
+      }, null, 2));
+    }
+
+    res.statusCode = upstream.status;
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Proxy-Upstream-Status', String(upstream.status));
+    res.setHeader('X-Proxy-Upstream-Url', upstream.url || u.toString());
+    res.end(body);
+
   } catch (e) {
-    res.statusCode = 502; res.end('fetch failed: ' + e.message);
+    res.statusCode = 502;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('fetch failed: ' + (e && e.message ? e.message : String(e)));
   }
 };
