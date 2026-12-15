@@ -1,6 +1,7 @@
 const ALLOW = [
   /(^|\.)uaserials\.com$/i,
   /(^|\.)uafix\.net$/i,
+  /(^|\.)uakino\.best$/,
   /(^|\.)tortuga\.(tw|wtf)$/i,
   /(^|\.)zetvideo\.net$/i,
   /(^|\.)ashdi\.vip$/i
