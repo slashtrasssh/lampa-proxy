@@ -72,6 +72,7 @@ module.exports = async (req, res) => {
 
       return res.end(JSON.stringify({
         proxy: 'ok',
+        vercelRegion: process.env.VERCEL_REGION || null,
         requestedUrl: u.toString(),
         finalUrl: upstream.url || u.toString(),
         upstreamStatus: upstream.status,
